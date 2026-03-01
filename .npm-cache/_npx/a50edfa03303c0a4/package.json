@@ -1,0 +1,10 @@
+{
+  "dependencies": {
+    "@brightdata/mcp": "^2.8.5"
+  },
+  "_npx": {
+    "packages": [
+      "@brightdata/mcp"
+    ]
+  }
+}

@@ -1,36 +1,128 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Bookstore (Next.js + PostgreSQL)
 
-## Getting Started
+Production-oriented bookstore web app with:
 
-First, run the development server:
+- User and admin authentication (JWT in httpOnly cookies)
+- CSRF protection for state-changing endpoints
+- Rate limiting backed by Postgres (`rate_limit_buckets`)
+- Admin audit logging
+- Admin MFA (TOTP, encrypted secret at rest)
+- DB-backed catalog and persisted checkout orders
 
+## Tech Stack
+
+- Next.js App Router (React 19)
+- PostgreSQL (`pg`) + Prisma schema/migrations
+- `jose` for JWT
+- `bcryptjs` for password hashing
+
+## Project Structure
+
+- `src/app/*`: pages and API routes
+- `src/lib/*`: auth, CSRF, rate limit, MFA, DB, catalog services
+- `prisma/schema.prisma`: Prisma data model
+- `prisma/migrations/*`: SQL migrations (source of truth for schema)
+- `.github/workflows/ci.yml`: Linux CI for lint/typecheck/build
+
+## Environment Variables
+
+Use `.env.example` as reference.
+
+Required for app startup:
+
+- `DATABASE_URL`
+- `AUTH_SECRET`
+- `APP_BASE_URL`
+- `ADMIN_EMAIL`
+- `ADMIN_PASSWORD`
+
+Common production vars:
+
+- `SESSION_DAYS`
+- `RESEND_API_KEY`, `RESEND_FROM_NAME`, `RESEND_FROM_EMAIL`
+- `VPS_UPLOAD_URL`, `VPS_UPLOAD_USER`, `VPS_UPLOAD_PASS`
+- `MFA_ISSUER` (optional)
+
+## Local Development
+
+1. Install deps:
+```bash
+npm ci
+```
+2. Generate Prisma client:
+```bash
+npm run prisma:generate
+```
+3. Apply migrations:
+```bash
+npm run prisma:migrate:dev
+```
+4. Run dev server:
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Quality Gates
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm run lint
+npm run typecheck
+npm run build
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Database and Migrations
 
-## Learn More
+Schema changes must go through Prisma migrations.
 
-To learn more about Next.js, take a look at the following resources:
+- Dev migration: `npm run prisma:migrate:dev`
+- Production migration: `npm run prisma:migrate:deploy`
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Do not add runtime `CREATE TABLE`/`ALTER TABLE` logic in application request paths.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Deployment Runbook
 
-## Deploy on Vercel
+1. Prepare production env vars (no dev defaults).
+2. Deploy app code.
+3. Run DB migrations:
+```bash
+npm run prisma:migrate:deploy
+```
+4. Generate Prisma client:
+```bash
+npm run prisma:generate
+```
+5. Build/start:
+```bash
+npm run build
+npm run start
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## CI
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Linux CI is defined in:
+
+- `.github/workflows/ci.yml`
+
+It runs:
+
+- `npm ci`
+- `npm run prisma:generate`
+- `npm run lint`
+- `npm run typecheck`
+- `npm run build`
+
+This confirms build/type safety outside Windows/OneDrive constraints.
+
+## Windows / OneDrive Build Note
+
+If you see `spawn EPERM` during `next build` on Windows with OneDrive-synced paths, run CI/Linux build for authoritative validation and/or move workspace outside OneDrive before local production builds.
+
+## Android App Path (Recommended)
+
+Use PWA + Trusted Web Activity (TWA):
+
+1. Add production PWA assets (`manifest.webmanifest`, icons, service worker strategy).
+2. Host on HTTPS domain.
+3. Add `/.well-known/assetlinks.json`.
+4. Wrap with Bubblewrap to produce Android project.
+5. Build/sign AAB and publish to Play Store.
